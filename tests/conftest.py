@@ -9,8 +9,13 @@ from database.db import init_db
 @pytest.fixture(autouse=True)
 def isolated_config(tmp_path):
     config.DB_PATH = str(tmp_path / "test.db")
+    config.ENV = "development"
+    config.REDIS_URL = ""
+    config.REQUIRE_REDIS = False
     config.ADMIN_IDS = [9001]
     config.LOG_CHANNEL_ID = 0
+    config.BOT_TOKEN = "123:test"
+    config.TG_PAY_TOKEN = "pay:test"
     config.REF_PERCENT = 5
     config.MAX_ORDERS_PER_HOUR = 10
     init_db()

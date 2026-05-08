@@ -7,9 +7,17 @@ from database.db import (
     create_promo,
     get_order,
     get_promo,
+    use_promo,
     upsert_user,
 )
-from tests.conftest import FakeBot, FakeCallback, FakePreCheckout, FakeState
+from tests.conftest import (
+    FakeBot,
+    FakeCallback,
+    FakeMessage,
+    FakePreCheckout,
+    FakeState,
+    successful_payment,
+)
 
 
 def test_pre_checkout_validates_order_user_and_amount():
@@ -34,7 +42,31 @@ def test_pre_checkout_validates_order_user_and_amount():
     assert bad_query.answers[0]["ok"] is False
 
 
-def test_promo_is_consumed_once_and_bound_to_product(monkeypatch):
+def test_pre_checkout_rejects_expired_promo():
+    user_id = 303
+    product = PRODUCTS["stars_100"]
+    upsert_user(user_id, "buyer", "Buyer", "en", "USD", "$")
+    create_promo("SALE1", 50, max_uses=1)
+    assert use_promo("SALE1") is True
+    order_id = create_order(
+        user_id,
+        "stars_100",
+        product["label"],
+        0.26,
+        "$0.26",
+        "telegram",
+        promo_code="SALE1",
+        discount_pct=50,
+    )
+
+    query = FakePreCheckout(user_id, str(order_id), 26)
+    asyncio.run(handlers.pre_checkout(query))
+
+    assert query.answers[0]["ok"] is False
+    assert "Promo" in query.answers[0]["error_message"]
+
+
+def test_promo_is_redeemed_on_payment_and_bound_to_product(monkeypatch):
     user_id = 301
     product = PRODUCTS["stars_100"]
     upsert_user(user_id, "buyer", "Buyer", "en", "USD", "$")
@@ -56,6 +88,15 @@ def test_promo_is_consumed_once_and_bound_to_product(monkeypatch):
     first_order = get_order(invoices[-1]["order_id"])
     assert first_order["promo_code"] == "SALE50"
     assert first_order["price_usd"] == 0.26
+    assert get_promo("SALE50") is not None
+
+    async def fake_deliver(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr(handlers, "deliver", fake_deliver)
+    msg = FakeMessage(user_id, payment=successful_payment(first_order["id"], 26))
+    asyncio.run(handlers.successful_payment(msg, FakeBot()))
+
     assert get_promo("SALE50") is None
 
     stale_state = FakeState(

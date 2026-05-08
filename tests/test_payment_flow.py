@@ -107,3 +107,25 @@ def test_failed_auto_delivery_can_be_completed_manually(monkeypatch):
 
     assert get_order(order_id)["status"] == "delivered"
     assert any(m["chat_id"] == buyer_id for m in bot.messages)
+
+
+def test_manual_done_does_not_deliver_unpaid_pending_order():
+    buyer_id = 203
+    admin_id = 9001
+    product = PRODUCTS["stars_100"]
+    upsert_user(buyer_id, "buyer", "Buyer", "en", "USD", "$")
+    order_id = create_order(
+        buyer_id,
+        "stars_100",
+        product["label"],
+        10.00,
+        "$10.00",
+        "telegram",
+    )
+
+    bot = FakeBot()
+    admin_msg = FakeMessage(admin_id, text=f"/done_{order_id}")
+    asyncio.run(handlers.cmd_done(admin_msg, bot))
+
+    assert get_order(order_id)["status"] == "pending"
+    assert bot.messages == []

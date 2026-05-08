@@ -6,8 +6,16 @@ PAYABLE_STATUS_SQL = "status IN ('pending','payment_claimed')"
 
 
 def get_conn():
-    conn = sqlite3.connect(config.DB_PATH)
+    conn = sqlite3.connect(
+        config.DB_PATH,
+        timeout=max(config.DB_BUSY_TIMEOUT_MS, 1000) / 1000,
+    )
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute(f"PRAGMA busy_timeout={max(config.DB_BUSY_TIMEOUT_MS, 1000)}")
+    if config.DB_PATH != ":memory:":
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
     return conn
 
 def init_db():
@@ -65,7 +73,17 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_orders_user_status
             ON orders(user_id, status);
 
-        CREATE INDEX IF NOT EXISTS idx_ref_transactions_order
+        CREATE INDEX IF NOT EXISTS idx_orders_user_created
+            ON orders(user_id, created_at);
+
+        CREATE INDEX IF NOT EXISTS idx_orders_status_paid_at
+            ON orders(status, paid_at);
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_payment_id
+            ON orders(payment_id)
+            WHERE payment_id IS NOT NULL;
+
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_ref_transactions_order
             ON ref_transactions(order_id);
         """)
 
@@ -129,25 +147,32 @@ def set_payment_id(order_id, payment_id):
 
 def mark_paid(order_id):
     with get_conn() as conn:
+        order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+        if not order or order["status"] not in {"pending", "payment_claimed"}:
+            return False
+        if not _redeem_order_promo(conn, order):
+            return False
         cur = conn.execute("""
             UPDATE orders
             SET status='paid', paid_at=COALESCE(paid_at, datetime('now'))
-            WHERE id=?
+            WHERE id=? AND status IN ('pending','payment_claimed')
         """, (order_id,))
         return cur.rowcount == 1
 
 def mark_paid_if_payable(order_id, user_id=None):
     with get_conn() as conn:
-        params = [order_id]
-        user_filter = ""
-        if user_id is not None:
-            user_filter = " AND user_id=?"
-            params.append(user_id)
-        cur = conn.execute(f"""
+        order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+        if not order or order["status"] not in {"pending", "payment_claimed"}:
+            return False
+        if user_id is not None and order["user_id"] != user_id:
+            return False
+        if not _redeem_order_promo(conn, order):
+            return False
+        cur = conn.execute("""
             UPDATE orders
             SET status='paid', paid_at=COALESCE(paid_at, datetime('now'))
-            WHERE id=?{user_filter} AND {PAYABLE_STATUS_SQL}
-        """, params)
+            WHERE id=? AND status IN ('pending','payment_claimed')
+        """, (order_id,))
         return cur.rowcount == 1
 
 def mark_payment_claimed(order_id):
@@ -161,10 +186,15 @@ def mark_payment_claimed(order_id):
 
 def mark_delivered(order_id):
     with get_conn() as conn:
+        order = conn.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
+        if not order or order["status"] not in {"payment_claimed", "paid", "delivery_failed"}:
+            return False
+        if order["status"] == "payment_claimed" and not _redeem_order_promo(conn, order):
+            return False
         cur = conn.execute("""
             UPDATE orders
             SET status='delivered', paid_at=COALESCE(paid_at, datetime('now'))
-            WHERE id=? AND status IN ('pending','payment_claimed','paid','delivery_failed')
+            WHERE id=? AND status IN ('payment_claimed','paid','delivery_failed')
         """, (order_id,))
         return cur.rowcount == 1
 
@@ -235,6 +265,17 @@ def get_promo(code: str):
             SELECT * FROM promo_codes
             WHERE code=? AND active=1 AND uses < max_uses
         """, (code.upper(),)).fetchone()
+
+def _redeem_order_promo(conn, order) -> bool:
+    code = order["promo_code"]
+    if not code:
+        return True
+    cur = conn.execute("""
+        UPDATE promo_codes
+        SET uses=uses+1
+        WHERE code=? AND active=1 AND uses < max_uses
+    """, (code.upper(),))
+    return cur.rowcount == 1
 
 def use_promo(code: str):
     with get_conn() as conn:

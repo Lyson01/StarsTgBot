@@ -21,7 +21,7 @@ from database.db import (
     mark_delivered, mark_delivery_failed,
     get_order, get_user_orders, count_recent_orders,
     get_stats, get_all_user_ids,
-    get_promo, use_promo, create_promo,
+    get_promo, create_promo,
     add_ref_earning, get_ref_stats,
 )
 from keyboards.kb import (
@@ -335,7 +335,7 @@ async def cb_pay(cb: CallbackQuery, bot: Bot, state: FSMContext):
     discount = fsm_data.get("discount", 0.0) if promo_matches_product else 0.0
     await state.clear()
 
-    if promo_code and not use_promo(promo_code):
+    if promo_code and not get_promo(promo_code):
         promo_code = None
         discount = 0.0
 
@@ -393,6 +393,9 @@ async def pre_checkout(query: PreCheckoutQuery):
         return
     if not _is_payment_amount_valid(query, order):
         await query.answer(ok=False, error_message="Payment amount mismatch.")
+        return
+    if order["promo_code"] and not get_promo(order["promo_code"]):
+        await query.answer(ok=False, error_message="Promo code is no longer available.")
         return
 
     await query.answer(ok=True)

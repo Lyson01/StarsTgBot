@@ -1,0 +1,16 @@
+.git/
+.env
+*.env
+bot.db
+*.db
+*.sqlite
+*.sqlite3
+*.session
+*.session-journal
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+env/

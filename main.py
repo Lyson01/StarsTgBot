@@ -16,7 +16,24 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 
+def build_storage():
+    if config.REDIS_URL:
+        try:
+            from aiogram.fsm.storage.redis import RedisStorage
+
+            return RedisStorage.from_url(config.REDIS_URL)
+        except Exception as e:
+            raise RuntimeError(f"Redis FSM storage is not available: {e}") from e
+
+    if config.ENV == "production" or config.REQUIRE_REDIS:
+        raise RuntimeError("Redis FSM storage is required in production")
+
+    log.warning("Using MemoryStorage. Set REDIS_URL for persistent FSM storage.")
+    return MemoryStorage()
+
+
 async def main():
+    config.validate_runtime()
     init_db()
     log.info("✅ База данных готова")
 
@@ -31,7 +48,7 @@ async def main():
         token=config.BOT_TOKEN,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    dp = Dispatcher(storage=MemoryStorage())
+    dp = Dispatcher(storage=build_storage())
     dp.include_router(router)
 
     log.info("🤖 Бот запущен!")
