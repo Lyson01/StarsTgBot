@@ -6,7 +6,7 @@ class Config:
     BOT_TOKEN: str         = os.getenv("BOT_TOKEN", "YOUR_BOT_TOKEN")
     ADMIN_IDS: list        = [int(i) for i in os.getenv("ADMIN_IDS", "").split(",") if i.strip()]
     TG_PAY_TOKEN: str      = os.getenv("TG_PAY_TOKEN", "")
-    SUPPORT_USERNAME: str  = os.getenv("SUPPORT_USERNAME", "support")
+    SUPPORT_USERNAME: str  = os.getenv("SUPPORT_USERNAME", "support").lstrip("@")
     LOG_CHANNEL_ID: int    = int(os.getenv("LOG_CHANNEL_ID", "0"))
     CLICK_TOKEN: str       = os.getenv("CLICK_TOKEN", "")
     CLICK_SERVICE_ID: str  = os.getenv("CLICK_SERVICE_ID", "")

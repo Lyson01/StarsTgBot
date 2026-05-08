@@ -29,13 +29,14 @@ python -m pip install -r requirements-dev.txt
 
 ## Настройка
 
-1. Скопируй `.env.example` в `.env`.
+1. Создай локальный файл `.env`.
 2. Заполни обязательные переменные:
    - `BOT_TOKEN`
    - `ADMIN_IDS`
    - `TG_PAY_TOKEN`
-3. Для CLICK заполни `CLICK_SERVICE_ID`, `CLICK_TOKEN`, `WEBHOOK_URL`.
-4. Для автовыдачи заполни `SENDER_API_ID`, `SENDER_API_HASH`, `SENDER_PHONE`.
+   - `SUPPORT_USERNAME`
+3. Для CLICK добавь `CLICK_SERVICE_ID`, `CLICK_TOKEN`, `WEBHOOK_URL`.
+4. Для автовыдачи добавь `SENDER_API_ID`, `SENDER_API_HASH`, `SENDER_PHONE`.
 
 Файл `sender.session` содержит Telegram-сессию MTProto-аккаунта. Его нельзя коммитить или передавать третьим лицам.
 
